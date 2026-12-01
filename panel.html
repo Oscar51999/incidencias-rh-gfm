@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="inc.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
 <script src="inc-core.js"></script>
 <style>
 body{background:#f3f5f9}
@@ -428,10 +429,71 @@ td.acc{white-space:nowrap;text-align:right}
     $('dHist').innerHTML = (s.historial || []).slice().reverse().map(function (h) {
       return '<li>' + INC.esc(h.evento) + '<small>' + INC.fechaHora(h.fecha) + (h.por ? ' · ' + INC.esc(h.por) : '') + '</small></li>';
     }).join('');
-    $('dCarpeta').innerHTML = s.carpetaUrl ? '<a class="adj" href="' + INC.esc(s.carpetaUrl) + '" target="_blank" rel="noopener">📁 Abrir carpeta del folio en Drive</a>' : '';
+    prepararDescargas(s);
     if (cambio || document.activeElement !== $('dNotas')) $('dNotas').value = s.notasRH || '';
     if (!refresco || cambio) acciones(s);
     else if ($('dAcc').dataset.estado !== s.estado) acciones(s);
+  }
+
+  /* ---------- Descargas sin pedir acceso a Drive (las sirve el backend) ---------- */
+  function idDe(a) { return a.id || ((/\/d\/([\w-]+)/.exec(a.url || '') || /[?&]id=([\w-]+)/.exec(a.url || '') || [])[1]) || ''; }
+  function b64Blob(b64, tipo) {
+    var bin = atob(b64), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return new Blob([u], { type: tipo || 'application/octet-stream' });
+  }
+  function bajar(blob, nombre) {
+    var url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function limpio(n) { return String(n || 'archivo').replace(/[\\/:*?"<>|]+/g, '_'); }
+
+  function prepararDescargas(s) {
+    var adjs = s.adjuntos || [];
+    // Cada adjunto del detalle se descarga directo en lugar de abrir Drive.
+    var links = $('dVista').querySelectorAll('a.adj');
+    Array.prototype.forEach.call(links, function (el) {
+      var a = adjs.filter(function (x) { return x.url === el.getAttribute('href'); })[0];
+      var id = a && idDe(a);
+      if (!id) return;
+      el.removeAttribute('target'); el.title = 'Descargar';
+      el.onclick = function (ev) {
+        ev.preventDefault();
+        if (el.dataset.busy) return; el.dataset.busy = '1';
+        var txt = el.innerHTML; el.innerHTML = '<i class="spin"></i> Descargando…';
+        api({ accion: 'archivos', folio: s.folio, id: id }).then(function (r) {
+          var f = r.ok && r.archivos[0];
+          if (!f || f.error) { toast((f && f.error) || r.error || 'No se pudo descargar'); return; }
+          bajar(b64Blob(f.data, f.tipo), limpio(f.nombre));
+        }).catch(function (e) { if (e.message !== 'SESION') toast('Sin conexión con el servidor'); })
+          .finally(function () { el.innerHTML = txt; delete el.dataset.busy; });
+      };
+    });
+    $('dCarpeta').innerHTML = '<button type="button" class="btn ghost" id="bTodo">⬇ Descargar todo (formato PDF' + (adjs.length ? ' + ' + adjs.length + ' adjunto' + (adjs.length > 1 ? 's' : '') : '') + ')</button>';
+    $('bTodo').onclick = function () { descargarTodo(s, this); };
+  }
+
+  function descargarTodo(s, b) {
+    var txt = b.textContent, base = limpio(s.folio + ' - ' + String(s.nombre || '').toUpperCase());
+    b.disabled = true; b.innerHTML = '<i class="spin"></i> Preparando…';
+    var pArch = (s.adjuntos || []).length ? api({ accion: 'archivos', folio: s.folio }) : Promise.resolve({ ok: true, archivos: [] });
+    Promise.all([INC.pdf(s), pArch]).then(function (res) {
+      var doc = res[0], r = res[1];
+      if (!r.ok) { toast(r.error || 'No se pudieron leer los adjuntos'); return; }
+      var zip = new JSZip(), usados = {}, fallas = 0;
+      zip.file(base + '.pdf', doc.output('arraybuffer'));
+      r.archivos.forEach(function (f, i) {
+        if (f.error) { fallas++; return; }
+        var n = limpio(f.nombre); if (usados[n]) n = (i + 1) + '_' + n; usados[n] = 1;
+        zip.file('Soporte/' + n, f.data, { base64: true });
+      });
+      return zip.generateAsync({ type: 'blob' }).then(function (blob) {
+        bajar(blob, base + '.zip');
+        if (fallas) toast(fallas + ' archivo(s) no se pudieron incluir');
+      });
+    }).catch(function (e) { if (e.message !== 'SESION') toast('No se pudo preparar la descarga'); })
+      .finally(function () { b.disabled = false; b.textContent = txt; });
   }
 
   function acciones(s) {
