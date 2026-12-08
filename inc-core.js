@@ -32,7 +32,8 @@
   INC.ESTADOS = {
     pendiente_jefe: { txt: 'Pendiente del jefe', cls: 'st-pend' },
     autorizada_jefe: { txt: 'Autorizada · por registrar', cls: 'st-aut' },
-    rechazada_jefe: { txt: 'Rechazada', cls: 'st-rech' },
+    rechazada_jefe: { txt: 'Rechazada · en corrección', cls: 'st-rech' },
+    correccion: { txt: 'Regresada para corrección', cls: 'st-pend' },
     registrada: { txt: 'Registrada por RH', cls: 'st-reg' },
     cancelada: { txt: 'Cancelada', cls: 'st-canc' }
   };

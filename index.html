@@ -15,6 +15,14 @@
 <script src="inc-core.js"></script>
 <meta name="author" content="Oscar Cota Latorre">
 <meta name="copyright" content="© 2026 Oscar Cota Latorre">
+<style>
+.ed-banner{margin:14px 0 4px;padding:12px 14px;background:var(--warn-50);border:1px solid #f0d9a6;border-left:5px solid #d89a1d;font-size:14.5px;line-height:1.45}
+.ed-banner b{color:var(--warn)}
+.ed-carga{padding:60px 0;text-align:center;color:var(--ink-3)}
+.ed-error{text-align:center;padding:40px 20px}
+.ed-error h2{color:var(--bad);margin:0 0 8px}
+.ed-error p{color:var(--ink-2);max-width:520px;margin:0 auto 18px}
+</style>
 </head>
 <body>
 <main class="sheet"><div class="sheet-in">
@@ -28,8 +36,11 @@
     <div class="date-box"><small>FECHA DE SOLICITUD:</small><strong id="fechaSol">—</strong><em>(DD / MM / AAAA)</em></div>
   </header>
 
+  <div id="edCarga" class="ed-carga hidden">Cargando tu solicitud para corregirla…</div>
+  <div id="edError" class="ed-error hidden"><h2>No se puede corregir</h2><p id="edErrTxt"></p><a class="btn" href="./">Hacer una solicitud nueva</a></div>
   <form id="frm" novalidate>
   <div id="vistaForm">
+    <div id="edBanner" class="ed-banner hidden"></div>
 
     <div class="grid2">
       <section class="sec">
@@ -129,7 +140,7 @@
 
   <section id="vistaOk" class="done hidden" aria-live="polite">
     <div class="seal"></div>
-    <h2>Solicitud enviada</h2>
+    <h2 id="okTit">Solicitud enviada</h2>
     <div class="folio" id="okFolio">INC-00000</div>
     <p id="okTxt"></p>
     <div class="steps"><div class="on">Enviada</div><div>Jefe directo</div><div>Recursos Humanos</div></div>
@@ -153,6 +164,8 @@
   var adjuntos = []; // {nombre, data, tipo}
   var totalManual = false;
   var ultima = null;
+  var qs = new URLSearchParams(location.search);
+  var ED = qs.get('editar') && qs.get('t') ? { folio: qs.get('editar'), t: qs.get('t') } : null; // modo corrección
 
   $('fechaSol').textContent = INC.fecha(INC.hoy());
   INC.EMPRESAS.forEach(function (e) { var o = document.createElement('option'); o.textContent = e; $('empresa').appendChild(o); });
@@ -230,8 +243,9 @@
   /* Adjuntos */
   function pintarAdj() {
     $('files').innerHTML = adjuntos.map(function (a, i) {
-      var th = a.tipo.indexOf('image/') === 0 ? '<img src="' + a.data + '" alt="">' : '<div class="pdf">PDF</div>';
-      return '<div class="file">' + th + '<span title="' + INC.esc(a.nombre) + '">' + INC.esc(a.nombre) + '</span><button type="button" data-i="' + i + '" aria-label="Quitar">×</button></div>';
+      var th = a.prev ? '<div class="pdf">' + (/pdf/i.test(a.tipo || a.nombre) ? 'PDF' : 'IMG') + '</div>' :
+        (a.tipo.indexOf('image/') === 0 ? '<img src="' + a.data + '" alt="">' : '<div class="pdf">PDF</div>');
+      return '<div class="file' + (a.prev ? ' prev' : '') + '"' + (a.prev ? ' title="Ya enviado antes"' : '') + '>' + th + '<span title="' + INC.esc(a.nombre) + '">' + INC.esc(a.nombre) + '</span><button type="button" data-i="' + i + '" aria-label="Quitar">×</button></div>';
     }).join('');
   }
   $('files').onclick = function (e) { var b = e.target.closest('button[data-i]'); if (b) { adjuntos.splice(+b.dataset.i, 1); pintarAdj(); } };
@@ -266,7 +280,7 @@
   var CAMPOS_RECORDADOS = ['empresa', 'nombre', 'puesto', 'area', 'fechaIngreso', 'correo', 'jefeNombre', 'jefeCorreo'];
   try {
     var g = JSON.parse(localStorage.getItem(GUARDA) || 'null');
-    if (g) CAMPOS_RECORDADOS.forEach(function (k) { if (g[k]) $(k).value = g[k]; });
+    if (g && !ED) CAMPOS_RECORDADOS.forEach(function (k) { if (g[k]) $(k).value = g[k]; });
   } catch (e) {}
 
   function limpiaErr(e) {
@@ -321,7 +335,7 @@
       motivo: $('motivo').value.trim(),
       justificacion: vac ? '' : j.value, justificacionOtro: !vac && j.value === 'OTRO' ? $('justificacionOtro').value.trim() : '',
       firmaColaborador: pad.exportar(),
-      adjuntos: adjuntos.map(function (a) { return { nombre: a.nombre, data: a.data }; })
+      adjuntos: adjuntos.filter(function (a) { return !a.prev; }).map(function (a) { return { nombre: a.nombre, data: a.data }; })
     };
   }
 
@@ -335,20 +349,25 @@
     }
     $('msg').textContent = '';
     var datos = armar();
-    var b = $('btnEnviar'); b.disabled = true; b.innerHTML = '<i class="spin"></i> Enviando…';
-    INC.api({ accion: 'crear', solicitud: datos }).then(function (r) {
+    var b = $('btnEnviar'), btxt = b.textContent; b.disabled = true; b.innerHTML = '<i class="spin"></i> Enviando…';
+    var pet = ED ? { accion: 'reenviar', folio: ED.folio, t: ED.t, solicitud: datos,
+      conservar: adjuntos.filter(function (a) { return a.prev; }).map(function (a) { return a.id; }) } : { accion: 'crear', solicitud: datos };
+    INC.api(pet).then(function (r) {
       if (!r || !r.ok) throw new Error(r && r.error || 'Sin respuesta');
       try { var g = {}; CAMPOS_RECORDADOS.forEach(function (k) { g[k] = $(k).value; }); localStorage.setItem(GUARDA, JSON.stringify(g)); } catch (x) {}
       datos.folio = r.folio; datos.fechaRegistro = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19);
       datos.adjuntos = adjuntos.map(function (a) { return { nombre: a.nombre }; });
       ultima = datos;
       $('okFolio').textContent = r.folio;
-      $('okTxt').innerHTML = 'Le enviamos un correo a <b>' + INC.esc(datos.jefeNombre) + '</b> para que la autorice. Te avisaremos a <b>' + INC.esc(datos.correo) + '</b> en cada paso. Guarda tu folio para cualquier aclaración.';
+      $('okTit').textContent = ED ? 'Solicitud corregida y reenviada' : 'Solicitud enviada';
+      $('okTxt').innerHTML = 'Le enviamos un correo a <b>' + INC.esc(datos.jefeNombre) + '</b> para que la ' + (ED ? 'revise de nuevo' : 'autorice') +
+        '. Te escribiremos a <b>' + INC.esc(datos.correo) + '</b> cuando la apruebe o si hay que corregir algo. Guarda tu folio para cualquier aclaración.';
+      if (ED) { $('btnNueva').textContent = 'Hacer otra solicitud'; $('btnNueva').onclick = function () { location.href = location.pathname; }; history.replaceState(null, '', location.pathname); ED = null; }
       $('vistaForm').classList.add('hidden'); $('vistaOk').classList.remove('hidden');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }).catch(function (x) {
       $('msg').textContent = 'No se pudo enviar: ' + x.message + '. Revisa tu conexión e inténtalo de nuevo.';
-    }).finally(function () { b.disabled = false; b.textContent = 'Enviar solicitud'; });
+    }).finally(function () { b.disabled = false; b.textContent = btxt; });
   });
 
   $('btnPdf').onclick = function () {
@@ -364,6 +383,37 @@
   };
 
   pintarTipo();
+
+  /* ---------- Modo corrección: ?editar=FOLIO&t=TOKEN ---------- */
+  function cargarCorreccion() {
+    $('frm').classList.add('hidden'); $('edCarga').classList.remove('hidden');
+    INC.api({ accion: 'verEdicion', folio: ED.folio, t: ED.t }).then(function (r) {
+      $('edCarga').classList.add('hidden');
+      if (!r || !r.ok) { $('edErrTxt').textContent = (r && r.error) || 'No se encontró la solicitud.'; $('edError').classList.remove('hidden'); return; }
+      var o = r.solicitud;
+      ['empresa', 'nombre', 'puesto', 'area', 'fechaIngreso', 'correo', 'jefeNombre', 'jefeCorreo', 'fechaInicio', 'horaInicio',
+        'fechaFin', 'horaFin', 'fechaReincorporacion', 'motivo'].forEach(function (k) { if (o[k] != null && $(k)) $(k).value = String(o[k]).slice(0, k.indexOf('fecha') === 0 ? 10 : 9999); });
+      if (o.empresa && $('empresa').value !== o.empresa) { var op = document.createElement('option'); op.textContent = o.empresa; $('empresa').appendChild(op); $('empresa').value = o.empresa; }
+      var rad = document.querySelector('input[name=tipo][value="' + (o.categoria + '|' + o.tipo).replace(/"/g, '') + '"]');
+      if (rad) { rad.checked = true; pintarTipo(); var es = document.querySelector('.esp-in:not([disabled])'); if (es) es.value = o.especificar || ''; }
+      if (o.justificacion) {
+        var j = document.querySelector('input[name=just][value="' + o.justificacion + '"]');
+        if (j) { j.checked = true; if (o.justificacion === 'OTRO') { $('justificacionOtro').classList.remove('hidden'); $('justificacionOtro').value = o.justificacionOtro || ''; } }
+      }
+      if (o.totalDiasHoras) { $('totalDiasHoras').value = o.totalDiasHoras; totalManual = true; }
+      calcular();
+      adjuntos = (o.adjuntos || []).filter(function (a) { return a.id; }).map(function (a) { return { prev: true, id: a.id, nombre: a.nombre, tipo: a.tipo || '' }; });
+      pintarAdj();
+      $('edBanner').innerHTML = '<b>Corrección de la solicitud ' + INC.esc(o.folio) + '.</b> ' + INC.esc(o.regresadaPor) + ' te la regresó con este comentario:' +
+        '<div style="margin:6px 0;font-weight:600">“' + INC.esc(o.motivoCorreccion || 'Sin comentario') + '”</div>' +
+        'Ajusta lo necesario, <b>firma de nuevo</b> y reenvíala. Se conserva el mismo folio. Los archivos que ya habías enviado aparecen en la lista; quita los que no sirvan.';
+      $('edBanner').classList.remove('hidden');
+      $('btnEnviar').textContent = 'Reenviar solicitud corregida';
+      document.title = 'Corregir ' + o.folio + ' · Incidencias · Grupo Firme';
+      $('frm').classList.remove('hidden'); pad.ajustar(); window.scrollTo(0, 0);
+    }).catch(function () { $('edCarga').textContent = 'No se pudo conectar. Revisa tu conexión y recarga la página.'; });
+  }
+  if (ED) cargarCorreccion();
 })();
 </script>
 

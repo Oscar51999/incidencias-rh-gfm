@@ -94,7 +94,7 @@
     var aut = s.jefeDecision === 'AUTORIZADA', r = $('resultado'), h, p;
     if (s.estado === 'registrada') { r.className = 'res ok'; h = 'Solicitud autorizada y registrada'; p = 'Firmada por tu jefe directo (' + INC.esc(s.jefeNombreFirma) + ') y registrada por Recursos Humanos.'; }
     else if (s.estado === 'autorizada_jefe') { r.className = 'res ok'; h = 'Solicitud autorizada'; p = 'Firmada por tu jefe directo (' + INC.esc(s.jefeNombreFirma) + ') el ' + INC.fechaHora(s.jefeFecha) + '. Recursos Humanos la registrará.'; }
-    else if (s.estado === 'rechazada_jefe') { r.className = 'res bad'; h = 'Solicitud no autorizada'; p = 'Tu jefe directo la rechazó.' + (s.jefeComentario ? ' Motivo: ' + INC.esc(s.jefeComentario) : ''); }
+    else if (s.estado === 'rechazada_jefe' || s.estado === 'correccion') { r.className = 'res wait'; h = 'Necesita corrección'; p = (s.estado === 'correccion' ? 'Recursos Humanos' : 'Tu jefe directo') + ' te la regresó' + ((s.estado === 'correccion' ? s.rhComentario : s.jefeComentario) ? ': ' + INC.esc(s.estado === 'correccion' ? s.rhComentario : s.jefeComentario) : '') + '. Usa el botón “Corregir y reenviar” del correo que recibiste.'; }
     else if (s.estado === 'cancelada') { r.className = 'res bad'; h = 'Solicitud cancelada'; p = 'Recursos Humanos canceló esta solicitud.'; }
     else { r.className = 'res wait'; h = 'Pendiente de autorización'; p = 'Tu jefe directo aún no la firma. Puedes descargar el formato, pero todavía no lleva su firma.'; }
     r.innerHTML = '<h2>' + h + '</h2><p>' + p + '</p>';

@@ -58,12 +58,12 @@
           </div>
           <div class="fields">
             <label class="f"><span>Tu nombre</span><input class="inp" id="nombreJefe" autocomplete="name"></label>
-            <label class="f"><span>Comentario <i>(obligatorio si rechazas)</i></span><textarea class="inp" id="comentario" rows="3" maxlength="400" style="line-height:1.45;padding-top:8px;background:#fff"></textarea></label>
+            <label class="f"><span>Comentario <i>(obligatorio si la regresas: qué debe corregir)</i></span><textarea class="inp" id="comentario" rows="3" maxlength="400" style="line-height:1.45;padding-top:8px;background:#fff"></textarea></label>
           </div>
         </div>
         <div class="actions">
           <span class="msg" id="msg" role="alert"></span>
-          <button class="btn bad" id="btnRech" type="button">Rechazar</button>
+          <button class="btn bad" id="btnRech" type="button">Rechazar / regresar para corrección</button>
           <button class="btn ok" id="btnAut" type="button">Autorizar y firmar</button>
         </div>
       </div>
@@ -109,10 +109,10 @@
       var r = $('resultado'); r.classList.remove('hidden');
       var aut = s.jefeDecision === 'AUTORIZADA';
       r.className = 'res ' + (s.estado === 'rechazada_jefe' ? 'bad' : 'ok');
-      r.innerHTML = '<h2>' + (s.estado === 'rechazada_jefe' ? 'Solicitud rechazada' : s.estado === 'cancelada' ? 'Solicitud cancelada' : 'Solicitud autorizada') + '</h2>' +
+      r.innerHTML = '<h2>' + (s.estado === 'rechazada_jefe' ? 'Solicitud regresada para corrección' : s.estado === 'cancelada' ? 'Solicitud cancelada' : 'Solicitud autorizada') + '</h2>' +
         '<p>' + (s.jefeNombreFirma ? (aut ? 'Autorizada' : 'Atendida') + ' por <b>' + INC.esc(s.jefeNombreFirma) + '</b> el ' + INC.fechaHora(s.jefeFecha) + '.' : '') +
         (s.jefeComentario ? '<br>Comentario: ' + INC.esc(s.jefeComentario) : '') +
-        (s.estado === 'registrada' ? '<br>Recursos Humanos ya la registró.' : aut ? '<br>Recursos Humanos fue notificado para registrarla.' : '') + '</p>';
+        (s.estado === 'registrada' ? '<br>Recursos Humanos ya la registró.' : aut ? '<br>Recursos Humanos fue notificado para registrarla.' : s.estado === 'rechazada_jefe' ? '<br>Al colaborador le llegó la liga para corregirla; si la reenvía, te llegará un correo nuevo para revisarla.' : '') + '</p>';
     }
   }
 
@@ -131,8 +131,8 @@
     $('msg').textContent = '';
     if (!nombre) { $('msg').textContent = 'Escribe tu nombre.'; $('nombreJefe').focus(); return; }
     if (decision === 'autorizar' && pad.vacia()) { $('msg').textContent = 'Firma para autorizar.'; return; }
-    if (decision === 'rechazar' && !com) { $('msg').textContent = 'Escribe el motivo del rechazo en el comentario.'; $('comentario').focus(); return; }
-    if (decision === 'rechazar' && !confirm('¿Rechazar la solicitud ' + folio + '?')) return;
+    if (decision === 'rechazar' && !com) { $('msg').textContent = 'Escribe en el comentario qué debe corregir el colaborador.'; $('comentario').focus(); return; }
+    if (decision === 'rechazar' && !confirm('¿Regresar la solicitud ' + folio + ' al colaborador para corrección?')) return;
     var b = decision === 'autorizar' ? $('btnAut') : $('btnRech');
     var txt = b.textContent; $('btnAut').disabled = $('btnRech').disabled = true; b.innerHTML = '<i class="spin"></i> Guardando…';
     INC.api({ accion: 'decidirJefe', folio: folio, t: t, decision: decision, nombreJefe: nombre, comentario: com, firma: decision === 'autorizar' ? pad.exportar() : '' })

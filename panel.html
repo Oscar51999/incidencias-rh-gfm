@@ -251,7 +251,7 @@ td.acc{white-space:nowrap;text-align:right}
       { id: 'pendiente_jefe', cls: 'k-pend', t: 'Pendientes del jefe', n: c(function (s) { return s.estado === 'pendiente_jefe'; }), e: 'esperando autorización' },
       { id: 'autorizada_jefe', cls: 'k-aut', t: 'Por registrar', n: c(function (s) { return s.estado === 'autorizada_jefe'; }), e: 'autorizadas por el jefe' },
       { id: 'registrada_mes', cls: 'k-reg', t: 'Registradas', n: c(function (s) { return s.estado === 'registrada' && String(s.rhFecha).slice(0, 7) === mes; }), e: 'este mes' },
-      { id: 'rechazadas', cls: 'k-rech', t: 'Rechazadas', n: c(function (s) { return s.estado === 'rechazada_jefe'; }), e: 'por el jefe directo' },
+      { id: 'rechazadas', cls: 'k-rech', t: 'En corrección', n: c(function (s) { return s.estado === 'rechazada_jefe' || s.estado === 'correccion'; }), e: 'regresadas al colaborador' },
       { id: 'hoy', cls: 'k-hoy', t: 'Fuera hoy', n: c(function (s) { return enCurso(s, hoy); }), e: 'incidencias en curso' }
     ];
     $('kpis').innerHTML = K.map(function (k) {
@@ -347,7 +347,7 @@ td.acc{white-space:nowrap;text-align:right}
     var hoy = INC.hoy(), mes = hoy.slice(0, 7);
     return todas.filter(function (s) {
       if (kpiFiltro === 'registrada_mes' && !(s.estado === 'registrada' && String(s.rhFecha).slice(0, 7) === mes)) return false;
-      if (kpiFiltro === 'rechazadas' && s.estado !== 'rechazada_jefe') return false;
+      if (kpiFiltro === 'rechazadas' && s.estado !== 'rechazada_jefe' && s.estado !== 'correccion') return false;
       if (kpiFiltro === 'hoy' && !enCurso(s, hoy)) return false;
       if ((kpiFiltro === 'pendiente_jefe' || kpiFiltro === 'autorizada_jefe') && s.estado !== kpiFiltro) return false;
       if (est && s.estado !== est) return false;
@@ -501,15 +501,25 @@ td.acc{white-space:nowrap;text-align:right}
     $('dAcc').dataset.estado = s.estado;
     if (s.estado === 'autorizada_jefe') {
       h = '<div class="panel-acc"><h4>Recibido y registrado</h4><textarea id="aCom" rows="2" placeholder="Comentario para el colaborador (opcional)"></textarea>' +
-        '<div class="row-b"><button class="btn ok" id="aReg">Marcar como recibido y registrado</button><button class="btn bad sm" data-est="cancelada">Cancelar solicitud</button></div></div>';
+        '<div class="row-b"><button class="btn ok" id="aReg">Marcar como recibido y registrado</button><button class="btn bad sm" data-est="cancelada">Cancelar solicitud</button></div></div>' +
+        '<div class="panel-acc" style="border-left:4px solid #d89a1d"><h4>Regresar para corrección</h4><textarea id="aMotCorr" rows="2" placeholder="Qué debe corregir el colaborador (se le envía por correo con la liga para corregir)"></textarea>' +
+        '<div class="row-b"><button class="btn ghost sm" id="aRegresar">Regresar al colaborador</button><span class="hint">Conserva el folio; al reenviarla vuelve a su jefe directo.</span></div></div>';
     } else if (s.estado === 'pendiente_jefe') {
       h = '<div class="panel-acc"><h4>Esperando al jefe directo</h4><div class="row-b" style="font-size:13.5px">La liga se envió a <b>' + e(s.jefeCorreo) + '</b>.</div>' +
         '<div class="row-b"><input id="aCorreo" type="email" placeholder="Correo del jefe (si cambió)" style="max-width:280px">' +
         '<button class="btn ghost sm" id="aReenv">Reenviar liga</button></div>' +
         '<textarea id="aCom" rows="2" placeholder="Motivo (obligatorio para registrar sin la firma del jefe o cancelar)"></textarea>' +
-        '<div class="row-b"><button class="btn sm" id="aForzar">Registrar sin liga del jefe</button><button class="btn bad sm" data-est="cancelada">Cancelar solicitud</button></div></div>';
+        '<div class="row-b"><button class="btn sm" id="aForzar">Registrar sin liga del jefe</button><button class="btn bad sm" data-est="cancelada">Cancelar solicitud</button></div></div>' +
+        '<div class="panel-acc" style="border-left:4px solid #d89a1d"><h4>Regresar para corrección</h4><textarea id="aMotCorr" rows="2" placeholder="Qué debe corregir el colaborador (se le envía por correo con la liga para corregir)"></textarea>' +
+        '<div class="row-b"><button class="btn ghost sm" id="aRegresar">Regresar al colaborador</button><span class="hint">Conserva el folio; al reenviarla vuelve a su jefe directo.</span></div></div>';
+    } else if (s.estado === 'rechazada_jefe' || s.estado === 'correccion') {
+      h = '<div class="panel-acc"><h4>En corrección por el colaborador</h4><div class="row-b" style="font-size:13.5px">' +
+        (s.estado === 'correccion' ? 'RH la regresó' : 'El jefe directo la rechazó') + ': <b>' + e((s.estado === 'correccion' ? s.rhComentario : s.jefeComentario) || '—') + '</b></div>' +
+        '<div class="row-b" style="font-size:13.5px">Se le envió a <b>' + e(s.correo) + '</b> la liga para corregirla. Al reenviarla vuelve a su jefe directo con el mismo folio.</div>' +
+        '<textarea id="aCom" rows="2" placeholder="Motivo (obligatorio para cancelar)"></textarea>' +
+        '<div class="row-b"><button class="btn bad sm" data-est="cancelada">Cancelar solicitud</button></div></div>';
     } else {
-      var opts = Object.keys(INC.ESTADOS).filter(function (k) { return k !== s.estado && k !== 'registrada' && k !== 'rechazada_jefe'; });
+      var opts = Object.keys(INC.ESTADOS).filter(function (k) { return k !== s.estado && k !== 'registrada' && k !== 'rechazada_jefe' && k !== 'correccion'; });
       h = '<div class="panel-acc"><h4>Corregir estado</h4><div class="row-b"><select id="aNuevo" style="max-width:260px">' +
         opts.map(function (k) { return '<option value="' + k + '">' + INC.ESTADOS[k].txt + '</option>'; }).join('') +
         '</select></div><textarea id="aCom" rows="2" placeholder="Motivo del cambio (obligatorio)"></textarea>' +
@@ -532,6 +542,11 @@ td.acc{white-space:nowrap;text-align:right}
     var b = e.target.closest('button'); if (!b) return;
     var com = ($('aCom') && $('aCom').value.trim()) || '';
     if (b.id === 'aReg') ejecutar(b, { accion: 'registrar', comentario: com }, 'Registrada');
+    else if (b.id === 'aRegresar') {
+      var mc = $('aMotCorr').value.trim();
+      if (!mc) { toast('Escribe qué debe corregir'); $('aMotCorr').focus(); return; }
+      if (confirm('¿Regresar la solicitud ' + abierto + ' al colaborador para corrección? Se le envía un correo con la liga.')) ejecutar(b, { accion: 'regresar', comentario: mc }, 'Regresada para corrección');
+    }
     else if (b.id === 'aForzar') {
       if (!com) { toast('Escribe el motivo'); $('aCom').focus(); return; }
       if (confirm('¿Registrar sin la autorización del jefe por liga?')) ejecutar(b, { accion: 'registrar', comentario: com, forzar: true }, 'Registrada');
