@@ -152,5 +152,85 @@
 
 <!-- © 2026 Oscar Cota Latorre. Todos los derechos reservados. -->
 <div id="ocl-c" aria-hidden="true" style="position:fixed;right:4px;bottom:1px;z-index:2147483647;font:6px/1 Arial,sans-serif;letter-spacing:.2px;color:#8a8a8a;opacity:.3;pointer-events:none;user-select:none;-webkit-user-select:none;white-space:nowrap">© 2026 Oscar Cota Latorre</div>
+<script id="gfm-autoupdate">
+(function(){
+  if (window.__gfmAU || location.protocol === 'file:' || /^(localhost|127\.|\[::1\])/.test(location.hostname) || window.top !== window.self) return;
+  window.__gfmAU = 1;
+  var EVERY = 300000, IDLE_PANEL = 180000;
+  var P = location.pathname, isPanel = /panel/i.test(P), isToken = /autorizar|solicitud/i.test(P);
+  var base = {}, urls = [], pending = false, last = Date.now(), bar = null, timer = null;
+  function hash(s){ var x = 0, i; for (i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) >>> 0; return x + '.' + s.length; }
+  function bust(u){ return u + (u.indexOf('?') < 0 ? '?' : '&') + '_gfm=' + Date.now(); }
+  function clean(u){ return u.replace(/([?&])_gfm=\d+&?/, '$1').replace(/[?&]$/, ''); }
+  function collect(){
+    var o = [clean(location.href.split('#')[0])], a = document.querySelectorAll('script[src],link[rel="stylesheet"]'), i, u;
+    for (i = 0; i < a.length; i++) {
+      u = a[i].src || a[i].href;
+      if (u && u.indexOf(location.origin) === 0 && o.indexOf(u) < 0) o.push(u);
+    }
+    return o;
+  }
+  function get(u, fresh){
+    return fetch(fresh ? bust(u) : u, { cache: fresh ? 'no-store' : 'force-cache', credentials: 'omit' })
+      .then(function(r){ return r.ok ? r.text() : null; }).catch(function(){ return null; });
+  }
+  function dirty(){
+    var els = document.querySelectorAll('input,textarea'), i, e, t;
+    for (i = 0; i < els.length; i++) {
+      e = els[i]; t = (e.type || 'text').toLowerCase();
+      if (e.readOnly || e.disabled) continue;
+      if (t === 'file') { if (e.files && e.files.length) return true; continue; }
+      if (isPanel && t !== 'textarea') continue;
+      if (/^(hidden|submit|button|checkbox|radio|date|time|datetime-local|month|week|range|color|search|password)$/.test(t)) continue;
+      if (String(e.value || '').replace(/\s+/g, '') !== '') return true;
+    }
+    return false;
+  }
+  function show(){
+    if (bar || !document.body) return;
+    bar = document.createElement('div');
+    bar.setAttribute('role', 'status');
+    bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483000;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:#1f2937;color:#fff;font:600 14px/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 -2px 12px rgba(0,0,0,.25)';
+    var s = document.createElement('span'); s.textContent = 'Hay una versi\u00f3n nueva de esta p\u00e1gina.';
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Actualizar ahora';
+    b.style.cssText = 'border:0;border-radius:8px;padding:8px 14px;font:700 14px system-ui,sans-serif;background:#f59e0b;color:#1f2937;cursor:pointer';
+    b.onclick = reload;
+    bar.appendChild(s); bar.appendChild(b); document.body.appendChild(bar);
+  }
+  function reload(){
+    var u = clean(location.href.split('#')[0]);
+    location.replace(u + (u.indexOf('?') < 0 ? '?' : '&') + '_gfm=' + Date.now() + location.hash);
+  }
+  function evaluate(){
+    if (!pending) return;
+    var idle = Date.now() - last;
+    if (dirty() || isToken) { show(); return; }
+    if (document.hidden || (isPanel && idle >= IDLE_PANEL)) { reload(); return; }
+    show();
+  }
+  function check(){
+    if (pending || !urls.length || !navigator.onLine) return;
+    Promise.all(urls.map(function(u){ return get(u, true); })).then(function(r){
+      var i;
+      for (i = 0; i < urls.length; i++) {
+        if (r[i] !== null && base[urls[i]] !== undefined && hash(r[i]) !== base[urls[i]]) { pending = true; break; }
+      }
+      evaluate();
+    });
+  }
+  ['input', 'keydown', 'pointerdown', 'touchstart'].forEach(function(n){ document.addEventListener(n, function(){ last = Date.now(); }, true); });
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) check(); evaluate(); });
+  function start(){
+    urls = collect();
+    Promise.all(urls.map(function(u){ return get(u, false); })).then(function(r){
+      r.forEach(function(t, i){ if (t !== null) base[urls[i]] = hash(t); });
+      try { var c = clean(location.href); if (c !== location.href) history.replaceState(null, '', c); } catch (e) {}
+      setInterval(check, EVERY); setInterval(evaluate, 30000);
+    });
+  }
+  if (document.readyState === 'complete') setTimeout(start, 1500);
+  else window.addEventListener('load', function(){ setTimeout(start, 1500); });
+})();
+</script>
 </body>
 </html>
